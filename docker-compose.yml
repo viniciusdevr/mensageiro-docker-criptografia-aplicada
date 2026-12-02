@@ -1,0 +1,85 @@
+# Mensageiro Seguro - Vinícius Rodrigues Gonçalves Ferreira - 20241002802820
+name: mensageiro
+
+services:
+  # Autoridade certificadora: raiz + intermediária. Não participa das mensagens.
+  ac:
+    build: ./ac
+    init: true
+    command: sleep infinity
+    environment:
+      SENHA_AC_INTERMEDIARIA: ${SENHA_AC_INTERMEDIARIA:-}   # a senha da raiz NÃO fica aqui
+    volumes:
+      - dados_ac:/ac
+      - publico:/publico          # certificados das ACs e LCRs (só dados públicos)
+      - troca:/troca              # entra CSR, sai certificado
+    networks: [mensageiro]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # API + banco. Só guarda dados públicos ou cifrados. Sem "ports": invisível ao hospedeiro.
+  servidor:
+    build: ./servidor
+    init: true
+    environment:
+      SEGREDO_PROXY_SERVIDOR: ${SEGREDO_PROXY_SERVIDOR:-}
+    expose: ["5000"]
+    volumes:
+      - dados_servidor:/dados
+    networks: [mensageiro]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Único ponto de entrada: TLS 1.3 + certificado de cliente + LCR.
+  proxy:
+    build: ./proxy
+    init: true
+    depends_on: [ac, servidor]
+    environment:
+      SENHA_PROXY: ${SENHA_PROXY:-}
+      SEGREDO_PROXY_SERVIDOR: ${SEGREDO_PROXY_SERVIDOR:-}
+    ports: ["8443:8443"]
+    volumes:
+      - dados_proxy:/dados_proxy
+      - publico:/publico:ro
+      - troca:/troca
+    tmpfs: ["/run/proxy:mode=0700"]
+    networks:
+      mensageiro:
+        aliases: [mensageiro.lab]
+
+  # Linha de comando dos usuários. Cada usuário tem seu volume e seu usuário Unix.
+  cliente:
+    build: ./cliente
+    init: true
+    depends_on: [ac, servidor]
+    command: sleep infinity
+    volumes:
+      - dados_alice:/dados/alice
+      - dados_bruno:/dados/bruno
+      - dados_eva:/dados/eva
+      - publico:/publico:ro
+      - troca:/troca
+      # SOMENTE para os ataques: simula um servidor invadido. A pasta /invasao é
+      # 0700 de root, então alice, bruno e eva não a enxergam no uso normal.
+      - type: volume
+        source: dados_servidor
+        target: /invasao/servidor
+        volume: {nocopy: true}
+    networks: [mensageiro]
+
+networks:
+  mensageiro:
+    name: mensageiro
+
+volumes:
+  dados_ac:
+  dados_servidor:
+  dados_proxy:
+  dados_alice:
+  dados_bruno:
+  dados_eva:
+  publico:
+  troca:

@@ -1,0 +1,46 @@
+# AC RAIZ: assina apenas a intermediária e a própria LCR.
+[ ca ]
+default_ca = raiz
+
+[ raiz ]
+dir              = /ac/raiz
+database         = $dir/index.txt
+serial           = $dir/serial
+crlnumber        = $dir/crlnumber
+new_certs_dir    = $dir/emitidos
+certificate      = $dir/raiz.pem
+private_key      = $dir/raiz.key
+default_md       = sha384
+default_crl_days = 365
+policy           = politica
+copy_extensions  = none
+unique_subject   = no
+crl_extensions   = ext_lcr
+rand_serial      = yes
+
+[ politica ]
+organizationName = supplied
+commonName       = supplied
+
+[ req ]
+distinguished_name = dn
+prompt             = no
+string_mask        = utf8only
+[ dn ]
+O  = Rede Cerrado Saude
+CN = AC Raiz Mensageiro 20241002802820
+
+[ ext_raiz ]
+basicConstraints       = critical, CA:TRUE
+keyUsage               = critical, keyCertSign, cRLSign
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+
+[ ext_intermediaria ]
+basicConstraints       = critical, CA:TRUE, pathlen:0
+keyUsage               = critical, keyCertSign, cRLSign
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+
+[ ext_lcr ]
+authorityKeyIdentifier = keyid:always

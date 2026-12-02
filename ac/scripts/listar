@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Lista a base de certificados emitidos pela intermediária.
+. /usr/local/bin/comum.sh
+printf "%-9s %-42s %s\n" ESTADO "NUMERO DE SERIE" TITULAR
+awk -F"\t" '{e=($1=="V")?"valido":($1=="R")?"REVOGADO":"vencido"; printf "%-9s %-42s %s\n",e,$4,$6}' \
+  /ac/intermediaria/index.txt

@@ -1,0 +1,14 @@
+# segredos e dados: nunca versionar
+.env
+*.key
+*.pem
+*.csr
+*.crt
+*.bin
+*.db
+volumes/
+__pycache__/
+.pytest_cache/
+
+# anotações pessoais para a gravação (não fazem parte da entrega)
+ROTEIRO_VIDEO.md

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Cria a AC raiz: ECDSA P-384, autoassinada, 10 anos. Chave cifrada com AES-256.
+. /usr/local/bin/comum.sh
+[ -e /ac/raiz/raiz.key ] && erro "a AC raiz já existe"
+pedir_senha SENHA_AC_RAIZ "AC raiz" confirmar
+iniciar_base /ac/raiz
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 \
+  -aes-256-cbc -pass env:SENHA_AC_RAIZ -out /ac/raiz/raiz.key
+openssl req -new -x509 -config $CNF_RAIZ -extensions ext_raiz -sha384 -days 3650 \
+  -key /ac/raiz/raiz.key -passin env:SENHA_AC_RAIZ -out /ac/raiz/raiz.pem
+publicar /ac/raiz/raiz.pem raiz.pem
+echo "AC raiz criada:"
+openssl x509 -in /ac/raiz/raiz.pem -noout -subject -dates -ext basicConstraints,keyUsage

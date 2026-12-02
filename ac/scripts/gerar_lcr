@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Gera a LCR da intermediária e publica. Não usa a chave da raiz.
+. /usr/local/bin/comum.sh
+pedir_senha SENHA_AC_INTERMEDIARIA "AC intermediária"
+openssl ca -config $CNF_INTER -gencrl -passin env:SENHA_AC_INTERMEDIARIA \
+  -out /ac/intermediaria/lcr.pem 2>/dev/null || erro "falha ao gerar a LCR"
+publicar /ac/intermediaria/lcr.pem lcr_intermediaria.pem
+echo "LCR da intermediária publicada:"
+openssl crl -in /ac/intermediaria/lcr.pem -noout -crlnumber -lastupdate -nextupdate
+echo "Certificados revogados: $(grep -c "^R" /ac/intermediaria/index.txt || true)"

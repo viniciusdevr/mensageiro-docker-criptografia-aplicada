@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Cerimônia única da raiz: assina a intermediária (P-256, pathlen:0) e a LCR da raiz.
+# Depois daqui nenhum script rotineiro usa a chave da raiz (nem conhece a senha dela).
+. /usr/local/bin/comum.sh
+[ -e /ac/raiz/raiz.key ] || erro "crie a AC raiz primeiro (criar_raiz)"
+[ -e /ac/intermediaria/intermediaria.key ] && erro "a AC intermediária já existe"
+pedir_senha SENHA_AC_RAIZ "AC raiz"
+pedir_senha SENHA_AC_INTERMEDIARIA "AC intermediária" confirmar
+openssl pkey -in /ac/raiz/raiz.key -passin env:SENHA_AC_RAIZ -noout 2>/dev/null \
+  || erro "senha da AC raiz incorreta"
+iniciar_base /ac/intermediaria
+D=/ac/intermediaria
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+  -aes-256-cbc -pass env:SENHA_AC_INTERMEDIARIA -out $D/intermediaria.key
+openssl req -new -config $CNF_INTER -key $D/intermediaria.key \
+  -passin env:SENHA_AC_INTERMEDIARIA -out $D/intermediaria.csr
+openssl ca -batch -notext -config $CNF_RAIZ -extensions ext_intermediaria -days 1825 \
+  -passin env:SENHA_AC_RAIZ -in $D/intermediaria.csr -out $D/intermediaria.pem 2>/dev/null
+openssl ca -config $CNF_RAIZ -gencrl -passin env:SENHA_AC_RAIZ -out /ac/raiz/lcr.pem 2>/dev/null
+publicar $D/intermediaria.pem intermediaria.pem
+publicar /ac/raiz/lcr.pem lcr_raiz.pem
+echo "AC intermediária criada:"
+openssl x509 -in $D/intermediaria.pem -noout -subject -issuer -dates -ext basicConstraints,keyUsage
+openssl verify -CAfile /publico/raiz.pem /publico/intermediaria.pem
+gerar_lcr

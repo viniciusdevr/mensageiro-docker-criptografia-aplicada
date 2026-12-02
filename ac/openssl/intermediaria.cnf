@@ -1,0 +1,51 @@
+# AC INTERMEDIÁRIA: emissão e revogação do dia a dia.
+[ ca ]
+default_ca = intermediaria
+
+[ intermediaria ]
+dir              = /ac/intermediaria
+database         = $dir/index.txt
+serial           = $dir/serial
+crlnumber        = $dir/crlnumber
+new_certs_dir    = $dir/emitidos
+certificate      = $dir/intermediaria.pem
+private_key      = $dir/intermediaria.key
+default_md       = sha256
+default_crl_days = 30
+policy           = politica
+# As extensões vêm da AC, nunca do que o CSR pediu.
+copy_extensions  = none
+unique_subject   = no
+crl_extensions   = ext_lcr
+rand_serial      = yes
+
+[ politica ]
+organizationName = supplied
+commonName       = supplied
+
+[ req ]
+distinguished_name = dn
+prompt             = no
+string_mask        = utf8only
+[ dn ]
+O  = Rede Cerrado Saude
+CN = AC Intermediaria Mensageiro 20241002802820
+
+[ ext_servidor ]
+basicConstraints       = critical, CA:FALSE
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = serverAuth
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+subjectAltName         = DNS:mensageiro.lab
+
+[ ext_usuario ]
+basicConstraints       = critical, CA:FALSE
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = clientAuth
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+subjectAltName         = email:${ENV::EMAIL_SAN}
+
+[ ext_lcr ]
+authorityKeyIdentifier = keyid:always

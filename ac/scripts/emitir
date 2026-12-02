@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Uso: emitir servidor | emitir usuario <identificador> [arquivo.csr]
+# Emite pela INTERMEDIÁRIA, a partir de um CSR. A chave privada nunca chega à AC.
+. /usr/local/bin/comum.sh
+tipo=${1:-}
+case $tipo in
+  servidor) cn=mensageiro.lab; ext=ext_servidor; dias=90;  csr=${2:-/troca/csr/mensageiro.lab.csr} ;;
+  usuario)  cn=${2:-};         ext=ext_usuario;  dias=365; csr=${3:-/troca/csr/$cn.csr}
+            [[ $cn =~ ^[a-z][a-z0-9_-]{1,31}$ ]] || erro "identificador de usuário inválido"
+            export EMAIL_SAN="$cn@cerradosaude.lab" ;;
+  *) echo "uso: emitir servidor | emitir usuario <identificador> [csr]" >&2; exit 2 ;;
+esac
+[ -e /ac/intermediaria/intermediaria.pem ] || erro "a AC intermediária ainda não existe"
+[ -r "$csr" ] || erro "CSR não encontrado: $csr"
+# Copia antes de conferir: o arquivo conferido é exatamente o arquivo assinado.
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+cp "$csr" "$tmp/pedido.csr"; csr=$tmp/pedido.csr
+
+# 1) Prova de posse: a assinatura do CSR tem de conferir com a chave pública pedida.
+if ! saida=$(openssl req -in "$csr" -verify -noout 2>&1) || ! grep -q "verify OK" <<<"$saida"; then
+  erro "prova de posse falhou: a assinatura do CSR não confere"
+fi
+# 2) Ninguém vira AC por este caminho.
+texto=$(openssl req -in "$csr" -noout -text)
+grep -q "CA:TRUE" <<<"$texto" && erro "o CSR pede CA:TRUE"
+# 3) Só chaves P-256 e nome igual ao autorizado pelo operador.
+grep -q "prime256v1" <<<"$texto" || erro "o CSR não usa chave ECDSA P-256"
+nome=$(openssl req -in "$csr" -noout -subject -nameopt multiline | sed -n "s/^ *commonName *= //p")
+[ "$nome" = "$cn" ] || erro "o nome do CSR ($nome) difere do autorizado ($cn)"
+# 4) Um certificado válido por usuário; para reemitir, revogue o anterior.
+if [ "$tipo" = usuario ] && grep -Eq "^V.*/CN=$cn\$" /ac/intermediaria/index.txt; then
+  erro "já existe certificado válido para $cn"
+fi
+
+pedir_senha SENHA_AC_INTERMEDIARIA "AC intermediária"
+openssl ca -batch -notext -config $CNF_INTER -extensions $ext -days $dias \
+  -subj "/O=Rede Cerrado Saude/CN=$cn" -passin env:SENHA_AC_INTERMEDIARIA \
+  -in "$csr" -out "$tmp/cert.pem" 2>"$tmp/log" || { cat "$tmp/log" >&2; erro "falha na emissão"; }
+chmod 644 "$tmp/cert.pem"; cp -p "$tmp/cert.pem" "/troca/cert/.$cn.novo"
+mv -f "/troca/cert/.$cn.novo" "/troca/cert/$cn.pem"
+echo "Certificado emitido para $cn:"
+openssl x509 -in "/troca/cert/$cn.pem" -noout -serial -subject -issuer -enddate
+echo "SHA-256 da chave pública: $(openssl req -in "$csr" -noout -pubkey | openssl pkey -pubin -outform DER | sha256sum | cut -d" " -f1)"
+openssl verify -CAfile /publico/raiz.pem -untrusted /publico/intermediaria.pem "/troca/cert/$cn.pem"

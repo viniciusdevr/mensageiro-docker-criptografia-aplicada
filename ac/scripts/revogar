@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Uso: revogar <número de série em hexadecimal>   (veja os números com "listar")
+. /usr/local/bin/comum.sh
+serie=$(tr a-f A-F <<<"${1:-}")
+[[ $serie =~ ^[0-9A-F]+$ ]] || { echo "uso: revogar <serial>" >&2; exit 2; }
+cut -f1,4 /ac/intermediaria/index.txt | grep -qx "V[[:space:]]$serie" \
+  || erro "não há certificado válido com o número de série $serie"
+pedir_senha SENHA_AC_INTERMEDIARIA "AC intermediária"
+openssl ca -config $CNF_INTER -passin env:SENHA_AC_INTERMEDIARIA \
+  -crl_reason cessationOfOperation -revoke "/ac/intermediaria/emitidos/$serie.pem" 2>/dev/null \
+  || erro "falha ao revogar"
+echo "Certificado $serie revogado."
+gerar_lcr
